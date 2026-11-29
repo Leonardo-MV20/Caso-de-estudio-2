@@ -1,0 +1,9 @@
+@model Pedidos.Web.Models.CrearOrdenFormModel
+@{ ViewBag.Title = "Crear orden"; }
+<h2>Crear orden</h2>
+@using (Html.BeginForm()) {
+@Html.AntiForgeryToken()
+@Html.ValidationSummary(true)
+<div class="form-group">@Html.LabelFor(x => x.ClienteNombre) @Html.TextBoxFor(x => x.ClienteNombre, new { @class = "form-control" }) @Html.ValidationMessageFor(x => x.ClienteNombre)</div>
+<button type="submit" class="btn btn-primary">Crear</button>
+}

@@ -1,0 +1,30 @@
+@model Pedidos.Application.OrdenDto
+@using Pedidos.Domain
+@using Pedidos.Domain.Enums
+@{ ViewBag.Title = ViewBag.TituloPagina; }
+
+<h2>@ViewBag.TituloPagina</h2>
+<h2>Orden de @Model.ClienteNombre</h2>
+<p><strong>Estado:</strong> @Model.Estado</p>
+<p><strong>Rastreo:</strong> @(Model.NumeroRastreo ?? "Aún no disponible")</p>
+<p class="text-muted">@ViewData["AyudaRastreo"]</p>
+@if (Model.Estado == EstadoOrden.Creada)
+{
+    using (Html.BeginForm("Confirmar", "Ordenes", new { id = Model.Id }, FormMethod.Post, null))
+    {@Html.AntiForgeryToken()<button class="btn btn-primary">Confirmar</button> }
+}
+else if (Model.Estado == EstadoOrden.Confirmada)
+{
+using (Html.BeginForm("IniciarPreparacion", "Ordenes", new { id = Model.Id }, FormMethod.Post, null))
+{ @Html.AntiForgeryToken()<button class="btn btn-primary">Preparar</button> }
+}
+else if (Model.Estado == EstadoOrden.EnPreparacion)
+{
+@Html.ActionLink("Enviar", "Enviar", new { id = Model.Id }, new { @class = "btn btn-primary" })
+}
+else if (Model.Estado == EstadoOrden.Enviada)
+{
+using (Html.BeginForm("ConfirmarEntrega", "Ordenes", new { id = Model.Id }, FormMethod.Post, null))
+{ @Html.AntiForgeryToken()<button class="btn btn-success">Confirmar recepción</button>}
+}
+<p>@Html.ActionLink("Volver", "Index")</p>

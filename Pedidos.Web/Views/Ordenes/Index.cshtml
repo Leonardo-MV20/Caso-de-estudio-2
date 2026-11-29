@@ -1,0 +1,10 @@
+@model IReadOnlyCollection<Pedidos.Application.OrdenDto>
+@{ ViewBag.Title = "Órdenes"; }
+<h2>Órdenes</h2>
+@Html.ActionLink("Crear orden", "Crear", null, new { @class = "btn btn-primary" })
+<table class="table">
+<tr><th>Cliente</th><th>Estado</th><th>Rastreo</th><th></th></tr>
+@foreach (var item in Model) {
+<tr><td>@item.ClienteNombre</td><td>@item.Estado</td><td>@item.NumeroRastreo</td><td>@Html.ActionLink("Ver", "Detalle", new { id = item.Id })</td></tr>
+}
+</table>

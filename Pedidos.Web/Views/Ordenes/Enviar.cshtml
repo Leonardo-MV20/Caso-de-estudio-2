@@ -1,0 +1,10 @@
+@model Pedidos.Web.Models.EnviarOrdenFormModel
+@{ ViewBag.Title = "Enviar orden"; }
+<h2>Enviar orden</h2>
+@using (Html.BeginForm()) {
+@Html.AntiForgeryToken()
+@Html.HiddenFor(x => x.OrdenId)
+@Html.ValidationSummary(true)
+<div class="form-group">@Html.LabelFor(x => x.NumeroRastreo) @Html.TextBoxFor(x => x.NumeroRastreo, new { @class = "form-control" }) @Html.ValidationMessageFor(x => x.NumeroRastreo)</div>
+<button type="submit" class="btn btn-primary">Registrar envío</button>
+}
