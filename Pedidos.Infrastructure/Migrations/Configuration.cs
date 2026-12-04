@@ -1,23 +1,21 @@
-﻿namespace Pedidos.Infrastructure.Migrations
+﻿
+using System.Data.Entity.Migrations;
+using Pedidos.Infrastructure.Identity;
+
+namespace Pedidos.Infrastructure.Migrations
 {
-    using System;
-    using System.Data.Entity;
-    using System.Data.Entity.Migrations;
-    using System.Linq;
+	internal sealed class Configuration
+		: DbMigrationsConfiguration<PedidosDbContext>
+	{
+		public Configuration()
+		{
+			AutomaticMigrationsEnabled = false;
+			AutomaticMigrationDataLossAllowed = false;
+		}
 
-    internal sealed class Configuration : DbMigrationsConfiguration<Pedidos.Infrastructure.PedidosDbContext>
-    {
-        public Configuration()
-        {
-            AutomaticMigrationsEnabled = false;
-        }
-
-        protected override void Seed(Pedidos.Infrastructure.PedidosDbContext context)
-        {
-            //  This method will be called after migrating to the latest version.
-
-            //  You can use the DbSet<T>.AddOrUpdate() helper extension method
-            //  to avoid creating duplicate seed data.
-        }
-    }
+		protected override void Seed(PedidosDbContext context)
+		{
+			IdentitySeeder.Seed(context);
+		}
+	}
 }

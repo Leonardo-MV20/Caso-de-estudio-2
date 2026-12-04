@@ -1,9 +1,130 @@
 @model Pedidos.Web.Models.CrearOrdenFormModel
-@{ ViewBag.Title = "Crear orden"; }
-<h2>Crear orden</h2>
-@using (Html.BeginForm()) {
-@Html.AntiForgeryToken()
-@Html.ValidationSummary(true)
-<div class="form-group">@Html.LabelFor(x => x.ClienteNombre) @Html.TextBoxFor(x => x.ClienteNombre, new { @class = "form-control" }) @Html.ValidationMessageFor(x => x.ClienteNombre)</div>
-<button type="submit" class="btn btn-primary">Crear</button>
+
+@{
+	ViewBag.Title = "Crear orden";
+}
+
+<h2>Nueva orden</h2>
+
+@using (Html.BeginForm())
+{
+	@Html.AntiForgeryToken()
+
+	@Html.ValidationSummary(false)
+
+	<div class="mb-3">
+		<label>Nombre del cliente</label>
+
+		@Html.TextBoxFor(
+				 x => x.ClienteNombre,
+				 new { @class = "form-control" })
+
+		@Html.ValidationMessageFor(
+				 x => x.ClienteNombre)
+	</div>
+
+	<div class="mb-3">
+		<label>Dirección de entrega</label>
+
+		@Html.TextAreaFor(
+				 x => x.DireccionEntrega,
+				 new { @class = "form-control" })
+
+		@Html.ValidationMessageFor(
+				 x => x.DireccionEntrega)
+	</div>
+
+	<h3>Productos</h3>
+
+	<div id="detalles">
+
+		@if (Model.Detalles != null)
+		{
+			for (int i = 0; i < Model.Detalles.Count; i++)
+			{
+				<div class="row mb-2">
+
+					<div class="col">
+
+						@Html.TextBoxFor(
+								 x => x.Detalles[i].Producto,
+								 new
+								 {
+									 @class = "form-control",
+									 placeholder = "Producto"
+								 })
+
+						@Html.ValidationMessageFor(
+								 x => x.Detalles[i].Producto)
+
+					</div>
+
+					<div class="col">
+
+						@Html.TextBoxFor(
+								 x => x.Detalles[i].Cantidad,
+								 new
+								 {
+									 @class = "form-control",
+									 type = "number",
+									 min = "1",
+									 max = "99"
+								 })
+
+						@Html.ValidationMessageFor(
+								 x => x.Detalles[i].Cantidad)
+
+					</div>
+
+				</div>
+			}
+		}
+
+	</div>
+
+	<button type="button"
+			id="agregar"
+			class="btn btn-outline-secondary">
+
+		Agregar producto
+
+	</button>
+
+	<button type="submit"
+			class="btn btn-primary">
+
+		Crear orden
+
+	</button>
+}
+
+@section scripts
+{
+	<script>document.getElementById("agregar").onclick = function () {
+
+            var contenedor =
+                document.getElementById("detalles");
+
+            var indice = contenedor.children.length;
+
+            var fila = document.createElement("div");
+
+            fila.className = "row mb-2";
+
+            fila.innerHTML =
+                '<div class="col">' +
+                '<input class="form-control" ' +
+                'name="Detalles[' + indice + '].Producto" ' +
+                'placeholder="Producto">' +
+                '</div>' +
+
+                '<div class="col">' +
+                '<input class="form-control" ' +
+                'type="number" min="1" max="99" ' +
+                'name="Detalles[' + indice + '].Cantidad" ' +
+                'value="1">' +
+                '</div>';
+
+            contenedor.appendChild(fila);
+        };</script>
 }

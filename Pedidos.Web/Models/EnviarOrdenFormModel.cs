@@ -1,14 +1,23 @@
 using System;
-using System.ComponentModel.DataAnnotations;
+using Pedidos.Domain.Enums;
 
 namespace Pedidos.Web.Models
 {
-    public class EnviarOrdenFormModel
-    {
-        [Required] public Guid OrdenId { get; set; }
-        [Required(ErrorMessage = "El número de rastreo es requerido.")]
-        [StringLength(100)]
-        [Display(Name = "Número de rastreo")]
-        public string NumeroRastreo { get; set; }
-    }
+	public class EnviarOrdenFormModel
+	{
+		public Guid OrdenId { get; set; }
+
+		public string NumeroRastreo { get; set; }
+
+		public string Version { get; set; }
+	}
+
+	public class CambiarEstadoFormModel
+	{
+		public Guid OrdenId { get; set; }
+
+		public EstadoOrden Estado { get; set; }
+
+		public string Version { get; set; }
+	}
 }

@@ -1,113 +1,351 @@
 using System;
+using System.Linq;
+using System.Collections.Generic;
 using System.Web.Mvc;
+using AutoMapper;
+using FluentValidation;
+using FluentValidation.Results;
+using Microsoft.AspNet.Identity;
 using Pedidos.Application.Comun;
 using Pedidos.Application.Contractos;
+using Pedidos.Application.Requests;
 using Pedidos.Web.Models;
+using Pedidos.Web.Filters;
+using Serilog;
 
 namespace Pedidos.Web.Controllers
 {
-    public class OrdenesController : Controller
-    {
-        private readonly IOrdenService _service;
-        
-        public OrdenesController(IOrdenService service) 
-        { 
-            _service = service; 
-        }
+	[Authorize]
+	public class OrdenesController : Controller
+	{
+		private readonly IOrdenService _service;
+		private readonly IMapper _mapper;
 
-        public ActionResult Index() 
-        { 
-            return View(_service.ObtenerTodas()); 
-        }
+		private readonly IValidator<CrearOrdenRequest>
+			_crear;
 
-        [HttpGet] 
-        public ActionResult Crear() 
-        { 
-            return View(new CrearOrdenFormModel()); 
-        }
+		private readonly IValidator<EnviarOrdenRequest>
+			_enviar;
 
-        [HttpPost, ValidateAntiForgeryToken]
-        public ActionResult Crear(CrearOrdenFormModel model)
-        {
-            if (!ModelState.IsValid)
-            {
-                return View(model);
-            }
+		private readonly IValidator<CambiarEstadoOrdenRequest>
+			_cambiar;
 
-            var resultado = _service.Crear(model.ClienteNombre);
+		public OrdenesController(
+			IOrdenService service,
+			IMapper mapper,
+			IValidator<CrearOrdenRequest> crear,
+			IValidator<EnviarOrdenRequest> enviar,
+			IValidator<CambiarEstadoOrdenRequest> cambiar)
+		{
+			_service = service;
+			_mapper = mapper;
+			_crear = crear;
+			_enviar = enviar;
+			_cambiar = cambiar;
+		}
 
-            if (!resultado.EsExitoso) 
-            { 
-                ModelState.AddModelError("", resultado.Mensaje); 
-                return View(model); 
-            }
+		// LISTADO DE ORDENES
 
-            TempData["Exito"] = resultado.Mensaje;
-            return RedirectToAction(nameof(Detalle), new { id = resultado.Valor });
-        }
+		[HttpGet]
+		public ActionResult Index()
+		{
+			var ordenes = _service.ObtenerTodas(
+				ActorActual());
 
-        public ActionResult Detalle(Guid? id)
-        {
-            if (!id.HasValue || id.Value == Guid.Empty)
-            {
-                return new HttpStatusCodeResult(400, "Identificador de orden inválido.");
-            }
+			var modelo = _mapper.Map<
+				List<OrdenListadoItemViewModel>>(ordenes);
 
-            var resultado = _service.ObtenerPorId(id.Value);
+			return View(modelo);
+		}
 
-            if (!resultado.EsExitoso)
-            {
-                return HttpNotFound();
-            }
+		// CREAR ORDEN
 
-            ViewBag.TituloPagina = "Detalle de orden";
+		[HttpGet]
+		public ActionResult Crear()
+		{
+			return View(new CrearOrdenFormModel());
+		}
 
-            ViewData["AyudaRastreo"] =
-                "El número lo proporciona la empresa de transporte.";
+		[HttpPost]
+		[ValidateAntiForgeryToken]
+		public ActionResult Crear(CrearOrdenFormModel model)
+		{
+			var request = _mapper.Map<
+				CrearOrdenRequest>(model);
 
-            return View(resultado.Valor);
-        }
+			AgregarErrores(_crear.Validate(request));
 
-        [HttpPost, ValidateAntiForgeryToken] 
-        public ActionResult Confirmar(Guid id) 
-        { 
-            return Transicion(_service.Confirmar(id), id); 
-        }
+			if (!ModelState.IsValid)
+			{
+				Response.StatusCode = 400;
+				Response.TrySkipIisCustomErrors = true;
 
-        [HttpPost, ValidateAntiForgeryToken] 
-        public ActionResult IniciarPreparacion(Guid id) 
-        { 
-            return Transicion(_service.IniciarPreparacion(id), id); 
-        }
+				return View(model);
+			}
 
-        [HttpGet] 
-        public ActionResult Enviar(Guid id) 
-        { 
-            return View(new EnviarOrdenFormModel { OrdenId = id }); 
-        }
+			var resultado = _service.Crear(
+				request,
+				ActorActual());
 
-        [HttpPost, ValidateAntiForgeryToken]
-        public ActionResult Enviar(EnviarOrdenFormModel model)
-        {
-            if (!ModelState.IsValid) return View(model);
-            return Transicion(_service.Enviar(model.OrdenId, model.NumeroRastreo), model.OrdenId);
-        }
+			if (!resultado.EsExitoso)
+			{
+				if (resultado.TipoError != TipoError.Validacion)
+					return Fallo(resultado);
 
-        [HttpPost, ValidateAntiForgeryToken] 
-        public ActionResult ConfirmarEntrega(Guid id) 
-        { 
-            return Transicion(_service.ConfirmarEntrega(id), id); 
-        }
+				foreach (var error in resultado.Errores)
+				{
+					foreach (var mensaje in error.Value)
+					{
+						ModelState.AddModelError(
+							error.Key, mensaje);
+					}
+				}
 
-        private ActionResult Transicion(Resultado resultado, Guid id)
-        {
-            if (resultado.TipoError == TipoError.NoEncontrado)
-            {
-                return HttpNotFound();
-            }
+				ModelState.AddModelError(
+					"", resultado.Mensaje);
 
-            TempData[resultado.EsExitoso ? "Exito" : "Error"] = resultado.Mensaje;
-            return RedirectToAction(nameof(Detalle), new { id });
-        }
-    }
+				Response.StatusCode = 400;
+
+				Response.TrySkipIisCustomErrors = true;
+
+				return View(model);
+			}
+
+			TempData["Exito"] =
+				"Orden creada correctamente.";
+
+			Log.Information(
+				"Orden {OrdenId} creada por {Usuario}",
+				resultado.Valor,
+				User.Identity.GetUserId());
+
+			return RedirectToAction(
+				"Detalle",
+				new { id = resultado.Valor });
+		}
+
+		// DETALLE DE ORDEN
+
+		[HttpGet]
+		[RequiereOrdenPropia]
+		public ActionResult Detalle(Guid id)
+		{
+			var resultado = _service.ObtenerPorId(
+				id, ActorActual());
+
+			if (!resultado.EsExitoso)
+				return Fallo(resultado);
+
+			var modelo = _mapper.Map<
+				OrdenDetalleViewModel>(resultado.Valor);
+
+			return View(modelo);
+		}
+
+		// CONSULTAR RASTREO
+
+		[HttpGet]
+		public ActionResult Rastreo(string numero)
+		{
+			if (string.IsNullOrWhiteSpace(numero))
+				return View();
+
+			Guid id;
+
+			var resultado = Guid.TryParse(numero, out id)
+				? _service.ObtenerPorId(
+					id, ActorActual())
+				: _service.ObtenerPorRastreo(
+					numero, ActorActual());
+
+			if (!resultado.EsExitoso)
+				return Fallo(resultado);
+
+			var modelo = _mapper.Map<
+				OrdenDetalleViewModel>(resultado.Valor);
+
+			return View("Detalle", modelo);
+		}
+
+		// ENVIAR ORDEN
+
+		[HttpGet]
+		[AutorizarRol(Roles = "Administrador,Operador")]
+		public ActionResult Enviar(Guid id)
+		{
+			var resultado = _service.ObtenerPorId(
+				id, ActorActual());
+
+			if (!resultado.EsExitoso)
+				return Fallo(resultado);
+
+			return View(new EnviarOrdenFormModel
+			{
+				OrdenId = id,
+
+				Version = Convert.ToBase64String(
+					resultado.Valor.RowVersion)
+			});
+		}
+
+		[HttpPost]
+		[ValidateAntiForgeryToken]
+		[AutorizarRol(Roles = "Administrador,Operador")]
+		public ActionResult Enviar(EnviarOrdenFormModel model)
+		{
+			var request = _mapper.Map<
+				EnviarOrdenRequest>(model);
+
+			AgregarErrores(_enviar.Validate(request));
+
+			if (!ModelState.IsValid)
+			{
+				Response.StatusCode = 400;
+
+				Response.TrySkipIisCustomErrors = true;
+
+				return View(model);
+			}
+
+			var resultado = _service.Enviar(
+				request, ActorActual());
+
+			if (resultado.TipoError == TipoError.Validacion)
+			{
+				foreach (var error in resultado.Errores)
+				{
+					foreach (var mensaje in error.Value)
+					{
+						ModelState.AddModelError(
+							error.Key == "RowVersion"
+								? "Version"
+								: error.Key,
+							mensaje);
+					}
+				}
+
+				ModelState.AddModelError(
+					"", resultado.Mensaje);
+
+				Response.StatusCode = 400;
+
+				Response.TrySkipIisCustomErrors = true;
+
+				return View(model);
+			}
+
+			return Transicion(
+				resultado, request.OrdenId);
+		}
+
+		// CAMBIAR ESTADO
+
+		[HttpPost]
+		[ValidateAntiForgeryToken]
+		[AutorizarRol(Roles = "Administrador,Operador")]
+		public ActionResult Cambiar(
+			CambiarEstadoFormModel model)
+		{
+			var request = _mapper.Map<
+				CambiarEstadoOrdenRequest>(model);
+
+			AgregarErrores(_cambiar.Validate(request));
+
+			if (!ModelState.IsValid)
+			{
+				return Fallo(Resultado.Fallido(
+					TipoError.Validacion,
+					"La solicitud no es válida."));
+			}
+
+			var resultado = _service.CambiarEstado(
+				request, ActorActual());
+
+			return Transicion(
+				resultado, request.OrdenId);
+		}
+
+		// METODOS PRIVADOS
+
+		private UsuarioActual ActorActual()
+		{
+			var roles = new[]
+			{
+				"Administrador",
+				"Operador",
+				"Cliente"
+			};
+
+			return new UsuarioActual(
+				User.Identity.GetUserId(),
+				roles.Where(User.IsInRole));
+		}
+
+		private void AgregarErrores(
+			ValidationResult resultado)
+		{
+			foreach (var error in resultado.Errors)
+			{
+				var propiedad =
+					error.PropertyName == "RowVersion"
+					? "Version"
+					: error.PropertyName;
+
+				ModelState.AddModelError(
+					propiedad,
+					error.ErrorMessage);
+			}
+		}
+
+		private ActionResult Transicion(
+			Resultado resultado, Guid id)
+		{
+			if (!resultado.EsExitoso)
+				return Fallo(resultado);
+
+			Log.Information(
+				"Estado actualizado de orden {OrdenId} " +
+				"por usuario {Usuario}",
+				id,
+				User.Identity.GetUserId());
+
+			TempData["Exito"] =
+				"Estado actualizado correctamente.";
+
+			return RedirectToAction(
+				"Detalle",
+				new { id });
+		}
+
+		private ActionResult Fallo(Resultado resultado)
+		{
+			switch (resultado.TipoError)
+			{
+				case TipoError.NoEncontrado:
+					Response.StatusCode = 404;
+					break;
+
+				case TipoError.AccesoDenegado:
+					Response.StatusCode = 403;
+					break;
+
+				case TipoError.Conflicto:
+					Response.StatusCode = 409;
+					break;
+
+				default:
+					Response.StatusCode = 400;
+					break;
+			}
+
+			Response.TrySkipIisCustomErrors = true;
+
+			Response.SuppressFormsAuthenticationRedirect =
+				true;
+
+			return View(
+				"Aviso",
+				(object)resultado.Mensaje);
+		}
+	}
 }

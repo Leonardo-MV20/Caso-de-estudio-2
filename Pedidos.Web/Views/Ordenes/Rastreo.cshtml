@@ -1,0 +1,30 @@
+﻿@{
+	ViewBag.Title = "Rastreo";
+}
+
+<h2>Consultar rastreo</h2>
+
+<form method="get"
+	  action="@Url.Action("Rastreo")">
+
+	<div class="mb-3">
+
+		<label for="numero">
+			Número de rastreo o identificador público
+		</label>
+
+		<input class="form-control"
+			   name="numero"
+			   id="numero"
+			   required />
+
+	</div>
+
+	<button type="submit"
+			class="btn btn-primary">
+
+		Consultar
+
+	</button>
+
+</form>

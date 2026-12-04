@@ -1,30 +1,142 @@
-@model Pedidos.Application.OrdenDto
-@using Pedidos.Domain
-@using Pedidos.Domain.Enums
-@{ ViewBag.Title = ViewBag.TituloPagina; }
+@model Pedidos.Web.Models.OrdenDetalleViewModel
 
-<h2>@ViewBag.TituloPagina</h2>
-<h2>Orden de @Model.ClienteNombre</h2>
-<p><strong>Estado:</strong> @Model.Estado</p>
-<p><strong>Rastreo:</strong> @(Model.NumeroRastreo ?? "Aún no disponible")</p>
-<p class="text-muted">@ViewData["AyudaRastreo"]</p>
-@if (Model.Estado == EstadoOrden.Creada)
-{
-    using (Html.BeginForm("Confirmar", "Ordenes", new { id = Model.Id }, FormMethod.Post, null))
-    {@Html.AntiForgeryToken()<button class="btn btn-primary">Confirmar</button> }
+@using Pedidos.Domain.Enums
+
+@{
+	ViewBag.Title = "Detalle de orden";
+
+	var personalAutorizado =
+		User.IsInRole("Administrador") ||
+		User.IsInRole("Operador");
+
+	var version = Convert.ToBase64String(
+		Model.RowVersion);
 }
-else if (Model.Estado == EstadoOrden.Confirmada)
+
+<h2>Detalle de orden</h2>
+
+<dl class="row">
+
+	<dt class="col-sm-3">Identificador público</dt>
+	<dd class="col-sm-9">@Model.Id</dd>
+
+	<dt class="col-sm-3">Cliente</dt>
+	<dd class="col-sm-9">@Model.ClienteNombre</dd>
+
+	<dt class="col-sm-3">Dirección</dt>
+	<dd class="col-sm-9">@Model.DireccionEntrega</dd>
+
+	<dt class="col-sm-3">Estado</dt>
+	<dd class="col-sm-9">@Model.Estado</dd>
+
+	<dt class="col-sm-3">Número de rastreo</dt>
+	<dd class="col-sm-9">
+		@(Model.NumeroRastreo ?? "Pendiente")
+	</dd>
+
+	<dt class="col-sm-3">Fecha creación UTC</dt>
+	<dd class="col-sm-9">@Model.FechaCreacion</dd>
+
+	<dt class="col-sm-3">Fecha envío UTC</dt>
+	<dd class="col-sm-9">@Model.FechaEnvio</dd>
+
+	<dt class="col-sm-3">Fecha entrega UTC</dt>
+	<dd class="col-sm-9">@Model.FechaEntrega</dd>
+
+</dl>
+
+<h3>Productos</h3>
+
+<table class="table table-bordered">
+
+	<thead>
+		<tr>
+			<th>Producto</th>
+			<th>Cantidad</th>
+		</tr>
+	</thead>
+
+	<tbody>
+
+		@foreach (var detalle in Model.Detalles)
+		{
+			<tr>
+				<td>@detalle.Producto</td>
+				<td>@detalle.Cantidad</td>
+			</tr>
+		}
+
+	</tbody>
+
+</table>
+
+@if (personalAutorizado)
 {
-using (Html.BeginForm("IniciarPreparacion", "Ordenes", new { id = Model.Id }, FormMethod.Post, null))
-{ @Html.AntiForgeryToken()<button class="btn btn-primary">Preparar</button> }
+	var opciones =
+		new System.Collections.Generic.List<EstadoOrden>();
+
+	if (Model.Estado == EstadoOrden.Creada)
+	{
+		opciones.Add(EstadoOrden.Confirmada);
+	}
+
+	if (Model.Estado == EstadoOrden.Confirmada)
+	{
+		opciones.Add(EstadoOrden.EnPreparacion);
+	}
+
+	if (Model.Estado == EstadoOrden.Enviada)
+	{
+		opciones.Add(EstadoOrden.Entregada);
+	}
+
+	if (User.IsInRole("Administrador") &&
+		(Model.Estado == EstadoOrden.Creada ||
+		 Model.Estado == EstadoOrden.Confirmada ||
+		 Model.Estado == EstadoOrden.EnPreparacion))
+	{
+		opciones.Add(EstadoOrden.Cancelada);
+	}
+
+	foreach (var estado in opciones)
+	{
+		using (Html.BeginForm(
+			"Cambiar",
+			"Ordenes",
+			FormMethod.Post,
+			new { @class = "d-inline" }))
+		{
+			@Html.AntiForgeryToken()
+
+			@Html.Hidden("OrdenId", Model.Id)
+
+			@Html.Hidden("Estado", estado)
+
+			@Html.Hidden("Version", version)
+
+			<button type="submit"
+					class="btn btn-outline-primary">
+
+				@estado
+
+			</button>
+		}
+	}
+
+	if (Model.Estado == EstadoOrden.EnPreparacion)
+	{
+		@Html.ActionLink(
+				 "Enviar orden",
+				 "Enviar",
+				 new { id = Model.Id },
+				 new { @class = "btn btn-primary" })
+	}
 }
-else if (Model.Estado == EstadoOrden.EnPreparacion)
-{
-@Html.ActionLink("Enviar", "Enviar", new { id = Model.Id }, new { @class = "btn btn-primary" })
-}
-else if (Model.Estado == EstadoOrden.Enviada)
-{
-using (Html.BeginForm("ConfirmarEntrega", "Ordenes", new { id = Model.Id }, FormMethod.Post, null))
-{ @Html.AntiForgeryToken()<button class="btn btn-success">Confirmar recepción</button>}
-}
-<p>@Html.ActionLink("Volver", "Index")</p>
+
+<p class="mt-3">
+
+	@Html.ActionLink(
+			"Volver al listado",
+			"Index")
+
+</p>

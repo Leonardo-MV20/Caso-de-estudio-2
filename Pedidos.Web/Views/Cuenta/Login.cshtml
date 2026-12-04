@@ -1,0 +1,80 @@
+﻿@model Pedidos.Web.Models.CuentaFormModel
+
+@{
+	ViewBag.Title = "Iniciar sesión";
+}
+
+<div class="row justify-content-center">
+
+	<div class="col-md-6">
+
+		<div class="card shadow-sm">
+
+			<div class="card-body">
+
+				<h2>Iniciar sesión</h2>
+
+				@using (Html.BeginForm())
+				{
+					@Html.AntiForgeryToken()
+
+					@Html.ValidationSummary(false)
+
+					<div class="mb-3">
+
+						@Html.LabelFor(x => x.Correo)
+
+						@Html.TextBoxFor(
+								 x => x.Correo,
+								 new
+								 {
+									 @class = "form-control",
+									 type = "email"
+								 })
+
+						@Html.ValidationMessageFor(
+								 x => x.Correo)
+
+					</div>
+
+					<div class="mb-3">
+
+						@Html.LabelFor(x => x.Password)
+
+						@Html.PasswordFor(
+								 x => x.Password,
+								 new
+								 {
+									 @class = "form-control"
+								 })
+
+						@Html.ValidationMessageFor(
+								 x => x.Password)
+
+					</div>
+
+					<button type="submit"
+							class="btn btn-primary w-100">
+
+						Iniciar sesión
+
+					</button>
+				}
+
+				<hr />
+
+				<p>
+					¿No tienes una cuenta?
+
+					@Html.ActionLink(
+							 "Registrarse",
+							 "Registro")
+				</p>
+
+			</div>
+
+		</div>
+
+	</div>
+
+</div>

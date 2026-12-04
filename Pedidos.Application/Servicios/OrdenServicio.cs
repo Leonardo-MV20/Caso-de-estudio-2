@@ -1,157 +1,447 @@
-﻿using Pedidos.Application.Comun;
-using Pedidos.Application.Contractos;
-using Pedidos.Domain.Entities;
-using Pedidos.Domain.Enums;
+﻿
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using AutoMapper;
+using FluentValidation;
+using FluentValidation.Results;
+using Pedidos.Application.Comun;
+using Pedidos.Application.Contractos;
+using Pedidos.Application.Requests;
+using Pedidos.Domain.Entities;
+using Pedidos.Domain.Enums;
 
 namespace Pedidos.Application.Servicios
 {
-    public class OrdenServicio : IOrdenService
-    {
-        private readonly IOrdenRepository _ordenRepository;
+	public class OrdenServicio : IOrdenService
+	{
+		private readonly IOrdenRepository _ordenRepository;
+		private readonly IMapper _mapper;
 
-        public OrdenServicio(IOrdenRepository ordenRepository)
-        {
-            _ordenRepository = ordenRepository ?? throw new ArgumentNullException(nameof(ordenRepository));
-        }
+		private readonly IValidator<CrearOrdenRequest>
+			_crearValidator;
 
-        public Resultado<Guid> Crear(string clienteNombre)
-        {
-            if (string.IsNullOrWhiteSpace(clienteNombre))
-            {
-                return Resultado<Guid>
-                        .Fallido(TipoError.Validacion, "El nombre del cliente no puede estar vacío.");
-            }
+		private readonly IValidator<EnviarOrdenRequest>
+			_enviarValidator;
 
-            var orden = new Orden(clienteNombre);
-            _ordenRepository.Agregar(orden);
-            _ordenRepository.GuardarCambios();
+		private readonly IValidator<CambiarEstadoOrdenRequest>
+			_cambiarEstadoValidator;
 
-            return Resultado<Guid>.Exitoso(orden.Id, "La orden fue creada correctamente.");
-        }
+		public OrdenServicio(
+			IOrdenRepository ordenRepository,
+			IMapper mapper,
+			IValidator<CrearOrdenRequest> crearValidator,
+			IValidator<EnviarOrdenRequest> enviarValidator,
+			IValidator<CambiarEstadoOrdenRequest> cambiarEstadoValidator)
+		{
+			_ordenRepository = ordenRepository ??
+				throw new ArgumentNullException(nameof(ordenRepository));
 
-        public Resultado<OrdenDto> ObtenerPorId(Guid ordenId)
-        {
-            var orden = _ordenRepository.ObtenerPorId(ordenId);
-            if (orden == null)
-            {
-                return Resultado<OrdenDto>.Fallido(TipoError.NoEncontrado, "La orden no existe.");
-            }
-            
-            return Resultado<OrdenDto>.Exitoso(new OrdenDto
-            {
-                Id = orden.Id,
-                ClienteNombre = orden.ClienteNombre,
-                Estado = orden.Estado,
-                FechaCreacion = orden.FechaCreacion,
-                FechaEnvio = orden.FechaEnvio,
-                FechaEntrega = orden.FechaEntrega,
-                NumeroRastreo = orden.NumeroRastreo
-            });
-        }
+			_mapper = mapper ??
+				throw new ArgumentNullException(nameof(mapper));
 
-        public IReadOnlyCollection<OrdenDto> ObtenerTodas()
-        {
-            return _ordenRepository
-                    .ObtenerTodas()
-                    .Select(s => new OrdenDto
-                    {
-                        Id = s.Id,
-                        ClienteNombre = s.ClienteNombre,
-                        Estado = s.Estado,
-                        FechaCreacion = s.FechaCreacion,
-                        FechaEnvio = s.FechaEnvio,
-                        FechaEntrega = s.FechaEntrega,
-                        NumeroRastreo = s.NumeroRastreo
-                    }).ToList();
-        }
+			_crearValidator = crearValidator ??
+				throw new ArgumentNullException(nameof(crearValidator));
 
-        public Resultado Confirmar(Guid id)
-        {
-            var resultado = ObtenerOrdenEnEstado(id, EstadoOrden.Creada);
-            if (!resultado.EsExitoso)
-            {
-                return resultado;
-            }
+			_enviarValidator = enviarValidator ??
+				throw new ArgumentNullException(nameof(enviarValidator));
 
-            var orden = resultado.Valor;
-            orden.Confirmar();
-            _ordenRepository.GuardarCambios();
+			_cambiarEstadoValidator = cambiarEstadoValidator ??
+				throw new ArgumentNullException(
+					nameof(cambiarEstadoValidator));
+		}
 
-            return Resultado.Exitoso("La orden fue confirmada.");
-        }
+		// CREAR ORDEN
 
-        public Resultado IniciarPreparacion(Guid id)
-        {
-            var resultado = ObtenerOrdenEnEstado(id, EstadoOrden.Confirmada);
-            if (!resultado.EsExitoso)
-            {
-                return resultado;
-            }
+		public Resultado<Guid> Crear(
+			CrearOrdenRequest request,
+			UsuarioActual usuario)
+		{
+			if (usuario == null || !usuario.TieneAcceso)
+			{
+				return Resultado<Guid>.Fallido(
+					TipoError.AccesoDenegado,
+					"Debe iniciar sesión para crear una orden.");
+			}
 
-            var orden = resultado.Valor;
-            orden.IniciarPreparacion();
-            _ordenRepository.GuardarCambios();
+			if (request == null)
+			{
+				return Resultado<Guid>.Fallido(
+					TipoError.Validacion,
+					"Los datos de la orden son obligatorios.");
+			}
 
-            return Resultado.Exitoso("La orden está en preparación.");
-        }
+			var validacion = _crearValidator.Validate(request);
 
-        public Resultado Enviar(Guid id, string rastreo)
-        {
-            if (string.IsNullOrWhiteSpace(rastreo))
-            {
-                return Resultado.Fallido(
-                    TipoError.Validacion,
-                    "El número de rastreo es requerido.");
-            }
+			if (!validacion.IsValid)
+			{
+				return Resultado<Guid>.Fallido(
+					TipoError.Validacion,
+					"Revise los datos ingresados.",
+					ObtenerErrores(validacion));
+			}
 
-            var resultado = ObtenerOrdenEnEstado(id, EstadoOrden.EnPreparacion);
-            if (!resultado.EsExitoso)
-            {
-                return resultado;
-            }
+			var orden = new Orden(
+				request.ClienteNombre,
+				request.DireccionEntrega,
+				usuario.Id);
 
-            var orden = resultado.Valor;
-            orden.Enviar(rastreo);
-            _ordenRepository.GuardarCambios();
+			foreach (var detalle in request.Detalles)
+			{
+				orden.AgregarDetalle(
+					detalle.Producto,
+					detalle.Cantidad);
+			}
 
-            return Resultado.Exitoso("La orden fue enviada y puede rastrearse.");
-        }
+			_ordenRepository.Agregar(orden);
 
-        public Resultado ConfirmarEntrega(Guid id)
-        {
-            var resultado = ObtenerOrdenEnEstado(id, EstadoOrden.Enviada);
-            if (!resultado.EsExitoso)
-            {
-                return resultado;
-            }
+			try
+			{
+				_ordenRepository.GuardarCambios();
 
-            var orden = resultado.Valor;
-            orden.Entregar();
-            _ordenRepository.GuardarCambios();
+				return Resultado<Guid>.Exitoso(
+					orden.Id,
+					"La orden fue creada correctamente.");
+			}
+			catch (ConflictoPersistenciaException)
+			{
+				return Resultado<Guid>.Fallido(
+					TipoError.Conflicto,
+					"No fue posible guardar la orden. Intente nuevamente.");
+			}
+		}
 
-            return Resultado.Exitoso("La entrega fue confirmada.");
-        }
+		// CONSULTAR TODAS LAS ORDENES
 
-        private Resultado<Orden> ObtenerOrdenEnEstado(Guid ordenId, EstadoOrden estadoEsperado)
-        {
-            var orden = _ordenRepository.ObtenerPorId(ordenId);
-            if (orden == null)
-            {
-                return Resultado<Orden>.Fallido(TipoError.NoEncontrado, "La orden no existe.");
-            }
+		public IReadOnlyCollection<OrdenDto> ObtenerTodas(
+			UsuarioActual usuario)
+		{
+			if (usuario == null || !usuario.TieneAcceso)
+				return new List<OrdenDto>();
 
-            if (orden.Estado != estadoEsperado)
-            {
-                return Resultado<Orden>
-                        .Fallido(TipoError.Conflicto, $"La orden debe estar en estado {estadoEsperado} para esta operación.");
-            }
+			IReadOnlyCollection<Orden> ordenes;
 
-            return Resultado<Orden>.Exitoso(orden);
-        }
-    }
+			if (usuario.PuedeVerTodasLasOrdenes)
+			{
+				ordenes = _ordenRepository.ObtenerTodas();
+			}
+			else
+			{
+				ordenes = _ordenRepository.ObtenerPorPropietario(
+					usuario.Id);
+			}
+
+			return _mapper.Map<List<OrdenDto>>(ordenes);
+		}
+
+		// CONSULTAR POR IDENTIFICADOR
+
+		public Resultado<OrdenDto> ObtenerPorId(
+			Guid ordenId,
+			UsuarioActual usuario)
+		{
+			if (usuario == null || !usuario.TieneAcceso)
+			{
+				return Resultado<OrdenDto>.Fallido(
+					TipoError.AccesoDenegado,
+					"No tiene permisos para realizar esta consulta.");
+			}
+
+			if (ordenId == Guid.Empty)
+			{
+				return Resultado<OrdenDto>.Fallido(
+					TipoError.Validacion,
+					"El identificador de la orden no es válido.");
+			}
+
+			var orden = _ordenRepository.ObtenerPorId(ordenId);
+
+			return ConstruirResultadoConsulta(orden, usuario);
+		}
+
+		// CONSULTAR POR NUMERO DE RASTREO
+
+		public Resultado<OrdenDto> ObtenerPorRastreo(
+			string numeroRastreo,
+			UsuarioActual usuario)
+		{
+			if (usuario == null || !usuario.TieneAcceso)
+			{
+				return Resultado<OrdenDto>.Fallido(
+					TipoError.AccesoDenegado,
+					"No tiene permisos para realizar esta consulta.");
+			}
+
+			numeroRastreo =
+				numeroRastreo?.Trim().ToUpperInvariant();
+
+			if (string.IsNullOrWhiteSpace(numeroRastreo) ||
+				numeroRastreo.Length < 6 ||
+				numeroRastreo.Length > 50)
+			{
+				return Resultado<OrdenDto>.Fallido(
+					TipoError.Validacion,
+					"Ingrese un número de rastreo válido.");
+			}
+
+			var orden = _ordenRepository.ObtenerPorRastreo(
+				numeroRastreo);
+
+			return ConstruirResultadoConsulta(orden, usuario);
+		}
+
+		// CAMBIAR ESTADO
+
+		public Resultado CambiarEstado(
+			CambiarEstadoOrdenRequest request,
+			UsuarioActual usuario)
+		{
+			if (usuario == null ||
+				!usuario.PuedeGestionarOrdenes)
+			{
+				return Resultado.Fallido(
+					TipoError.AccesoDenegado,
+					"No tiene permisos para modificar órdenes.");
+			}
+
+			if (request == null)
+			{
+				return Resultado.Fallido(
+					TipoError.Validacion,
+					"La solicitud no es válida.");
+			}
+
+			var validacion =
+				_cambiarEstadoValidator.Validate(request);
+
+			if (!validacion.IsValid)
+			{
+				return Resultado.Fallido(
+					TipoError.Validacion,
+					"Revise los datos ingresados.",
+					ObtenerErrores(validacion));
+			}
+
+			if (request.Estado == EstadoOrden.Cancelada &&
+				!usuario.PuedeCancelar)
+			{
+				return Resultado.Fallido(
+					TipoError.AccesoDenegado,
+					"Solo el administrador puede cancelar órdenes.");
+			}
+
+			var orden = _ordenRepository.ObtenerPorId(
+				request.OrdenId);
+
+			if (orden == null)
+			{
+				return Resultado.Fallido(
+					TipoError.NoEncontrado,
+					"La orden no existe.");
+			}
+
+			if (!VersionCoincide(orden, request.RowVersion))
+			{
+				return Resultado.Fallido(
+					TipoError.Conflicto,
+					"La orden fue modificada. Vuelva a cargarla.");
+			}
+
+			try
+			{
+				switch (request.Estado)
+				{
+					case EstadoOrden.Confirmada:
+						orden.Confirmar();
+						break;
+
+					case EstadoOrden.EnPreparacion:
+						orden.IniciarPreparacion();
+						break;
+
+					case EstadoOrden.Entregada:
+						orden.Entregar();
+						break;
+
+					case EstadoOrden.Cancelada:
+						orden.Cancelar();
+						break;
+
+					case EstadoOrden.Enviada:
+						return Resultado.Fallido(
+							TipoError.Validacion,
+							"Debe indicar un número de rastreo para enviar.");
+
+					default:
+						return Resultado.Fallido(
+							TipoError.Conflicto,
+							"La transición solicitada no está permitida.");
+				}
+			}
+			catch (InvalidOperationException ex)
+			{
+				// Mensaje generado por las reglas de Domain.
+				return Resultado.Fallido(
+					TipoError.Conflicto,
+					ex.Message);
+			}
+
+			return GuardarModificacion(
+				orden,
+				request.RowVersion,
+				"El estado de la orden fue actualizado.");
+		}
+
+		// ENVIAR ORDEN
+
+		public Resultado Enviar(
+			EnviarOrdenRequest request,
+			UsuarioActual usuario)
+		{
+			if (usuario == null ||
+				!usuario.PuedeGestionarOrdenes)
+			{
+				return Resultado.Fallido(
+					TipoError.AccesoDenegado,
+					"No tiene permisos para enviar órdenes.");
+			}
+
+			if (request == null)
+			{
+				return Resultado.Fallido(
+					TipoError.Validacion,
+					"La solicitud no es válida.");
+			}
+
+			var validacion = _enviarValidator.Validate(request);
+
+			if (!validacion.IsValid)
+			{
+				return Resultado.Fallido(
+					TipoError.Validacion,
+					"Revise los datos ingresados.",
+					ObtenerErrores(validacion));
+			}
+
+			var orden = _ordenRepository.ObtenerPorId(
+				request.OrdenId);
+
+			if (orden == null)
+			{
+				return Resultado.Fallido(
+					TipoError.NoEncontrado,
+					"La orden no existe.");
+			}
+
+			if (!VersionCoincide(orden, request.RowVersion))
+			{
+				return Resultado.Fallido(
+					TipoError.Conflicto,
+					"La orden fue modificada. Vuelva a cargarla.");
+			}
+
+			if (orden.Estado != EstadoOrden.EnPreparacion)
+			{
+				return Resultado.Fallido(
+					TipoError.Conflicto,
+					"La orden debe estar en preparación para enviarse.");
+			}
+
+			if (_ordenRepository.ExisteNumeroRastreo(
+				request.NumeroRastreo,
+				request.OrdenId))
+			{
+				return Resultado.Fallido(
+					TipoError.Conflicto,
+					"El número de rastreo ya está registrado.");
+			}
+
+			try
+			{
+				orden.Enviar(request.NumeroRastreo);
+			}
+			catch (InvalidOperationException ex)
+			{
+				return Resultado.Fallido(
+					TipoError.Conflicto,
+					ex.Message);
+			}
+
+			return GuardarModificacion(
+				orden,
+				request.RowVersion,
+				"La orden fue enviada y puede rastrearse.");
+		}
+
+		// METODOS PRIVADOS
+
+		private Resultado<OrdenDto> ConstruirResultadoConsulta(
+			Orden orden,
+			UsuarioActual usuario)
+		{
+			if (orden == null)
+			{
+				return Resultado<OrdenDto>.Fallido(
+					TipoError.NoEncontrado,
+					"La orden no existe.");
+			}
+
+			if (!usuario.PuedeConsultarOrden(
+				orden.ApplicationUserId))
+			{
+				return Resultado<OrdenDto>.Fallido(
+					TipoError.NoEncontrado,
+					"La orden no existe.");
+			}
+
+			return Resultado<OrdenDto>.Exitoso(
+				_mapper.Map<OrdenDto>(orden));
+		}
+
+		private Resultado GuardarModificacion(
+			Orden orden,
+			byte[] rowVersion,
+			string mensaje)
+		{
+			try
+			{
+				_ordenRepository.EstablecerVersionOriginal(
+					orden,
+					rowVersion);
+
+				_ordenRepository.GuardarCambios();
+
+				return Resultado.Exitoso(mensaje);
+			}
+			catch (ConflictoPersistenciaException)
+			{
+				return Resultado.Fallido(
+					TipoError.Conflicto,
+					"La orden presenta un conflicto de actualización " +
+					"o de rastreo. Vuelva a cargarla.");
+			}
+		}
+
+		private static bool VersionCoincide(
+			Orden orden,
+			byte[] version)
+		{
+			return orden.RowVersion != null &&
+				version != null &&
+				orden.RowVersion.SequenceEqual(version);
+		}
+
+		private static IDictionary<string, string[]> ObtenerErrores(
+			ValidationResult validacion)
+		{
+			return validacion.Errors
+				.GroupBy(error => error.PropertyName)
+				.ToDictionary(
+					grupo => grupo.Key,
+					grupo => grupo
+						.Select(error => error.ErrorMessage)
+						.Distinct()
+						.ToArray());
+		}
+	}
 }

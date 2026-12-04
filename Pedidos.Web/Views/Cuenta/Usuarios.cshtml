@@ -1,0 +1,76 @@
+﻿@model IEnumerable<Pedidos.Application.Contractos.CuentaDto>
+
+@{
+	ViewBag.Title = "Usuarios";
+}
+
+<h2>Administración de usuarios</h2>
+
+@Html.ValidationSummary(false)
+
+<table class="table table-striped">
+
+	<thead>
+		<tr>
+			<th>Correo</th>
+			<th>Rol actual</th>
+			<th>Cambiar rol</th>
+		</tr>
+	</thead>
+
+	<tbody>
+
+		@foreach (var usuario in Model)
+		{
+			<tr>
+
+				<td>@usuario.Correo</td>
+
+				<td>@usuario.Rol</td>
+
+				<td>
+
+					@using (Html.BeginForm(
+						"Rol",
+						"Cuenta",
+						FormMethod.Post))
+					{
+						@Html.AntiForgeryToken()
+
+						<input type="hidden"
+							   name="Id"
+							   value="@usuario.Id" />
+
+						<select name="Rol"
+								class="form-select">
+
+							<option value="Cliente">
+								Cliente
+							</option>
+
+							<option value="Operador">
+								Operador
+							</option>
+
+							<option value="Administrador">
+								Administrador
+							</option>
+
+						</select>
+
+						<button type="submit"
+								class="btn btn-primary mt-2">
+
+							Guardar
+
+						</button>
+					}
+
+				</td>
+
+			</tr>
+		}
+
+	</tbody>
+
+</table>

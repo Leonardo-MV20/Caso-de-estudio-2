@@ -1,0 +1,18 @@
+﻿@model string
+
+@{
+	ViewBag.Title = "Aviso";
+}
+
+<div class="alert alert-warning" role="alert">
+
+	<h3>Información de la solicitud</h3>
+
+	<p>@Model</p>
+
+</div>
+
+@Html.ActionLink(
+	"Volver y recargar órdenes",
+	"Index",
+	"Ordenes")

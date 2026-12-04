@@ -1,17 +1,34 @@
-using Pedidos.Application.Comun;
+
 using System;
 using System.Collections.Generic;
+using Pedidos.Application.Comun;
+using Pedidos.Application.Requests;
 
 namespace Pedidos.Application.Contractos
 {
-    public interface IOrdenService
-    {
-        Resultado<Guid> Crear(string clienteNombre);
-        Resultado<OrdenDto> ObtenerPorId(Guid ordenId);
-        IReadOnlyCollection<OrdenDto> ObtenerTodas();
-        Resultado Confirmar(Guid id);
-        Resultado IniciarPreparacion(Guid id);
-        Resultado Enviar(Guid id, string rastreo);
-        Resultado ConfirmarEntrega(Guid id);
-    }
+	public interface IOrdenService
+	{
+		Resultado<Guid> Crear(
+			CrearOrdenRequest request,
+			UsuarioActual usuario);
+
+		Resultado<OrdenDto> ObtenerPorId(
+			Guid ordenId,
+			UsuarioActual usuario);
+
+		IReadOnlyCollection<OrdenDto> ObtenerTodas(
+			UsuarioActual usuario);
+
+		Resultado<OrdenDto> ObtenerPorRastreo(
+			string numeroRastreo,
+			UsuarioActual usuario);
+
+		Resultado CambiarEstado(
+			CambiarEstadoOrdenRequest request,
+			UsuarioActual usuario);
+
+		Resultado Enviar(
+			EnviarOrdenRequest request,
+			UsuarioActual usuario);
+	}
 }

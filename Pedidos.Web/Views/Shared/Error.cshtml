@@ -1,13 +1,19 @@
-﻿<!DOCTYPE html>
-<html>
-<head>
-    <meta name="viewport" content="width=device-width" />
-    <title>Error</title>
-</head>
-<body>
-    <hgroup>
-        <h1>Error.</h1>
-        <h2>Ocurrió un error al procesar su solicitud.</h2>
-    </hgroup>
-</body>
-</html>
+﻿@{
+	ViewBag.Title = "Error";
+}
+
+<div class="alert alert-danger" role="alert">
+
+	<h2>No se pudo completar la operación</h2>
+
+	<p>
+		Ocurrió un error inesperado.
+		Intente nuevamente o contacte al administrador.
+	</p>
+
+</div>
+
+@Html.ActionLink(
+	"Volver al inicio",
+	"Index",
+	"Ordenes")
